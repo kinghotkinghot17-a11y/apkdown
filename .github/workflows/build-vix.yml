@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'VIX_Player_Admin_Connected_v3.1.zip'
       - 'app/**'
       - 'admin/**'
       - 'build.gradle'
@@ -12,8 +13,18 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare VIX project
+        run: |
+          if [ -f VIX_Player_Admin_Connected_v3.1.zip ]; then
+            unzip -o VIX_Player_Admin_Connected_v3.1.zip
+          fi
+          test -f build.gradle
+          test -f app/build.gradle
+          test -f admin/build.gradle
+          sed -i "s/7\.4\.2/8.10.1/g" build.gradle
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,12 +35,15 @@ jobs:
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Build both debug APKs
-        run: gradle :app:assembleDebug :admin:assembleDebug --no-daemon
-      - name: Collect APKs
+        run: gradle :app:assembleDebug :admin:assembleDebug --no-daemon --stacktrace
+      - name: Verify and collect APKs
         run: |
           mkdir -p output
           cp app/build/outputs/apk/debug/app-debug.apk output/VIX_Player.apk
           cp admin/build/outputs/apk/debug/admin-debug.apk output/VIX_Admin.apk
+          for apk in output/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: VIX-APKs
